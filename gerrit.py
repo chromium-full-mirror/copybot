@@ -763,7 +763,6 @@ class GitRepo:
             cherry_pick_flag_list += [
                 [],
                 ["-Xpatience"],
-                ["--strategy=recursive", "-X", "theirs"],
             ]
         if downstream_subtree or upstream_subtree or include_paths:
             cherry_pick_flag_list = []
@@ -774,6 +773,8 @@ class GitRepo:
                 continue
             else:
                 return
+        if cherry_pick_flag_list and not exclude_paths:
+            raise MergeConflictError()
         if self.is_merge_commit(rev):
             applied_cl = False
             for parent in self.get_parents(rev):
@@ -818,11 +819,11 @@ class GitRepo:
                     path=upstream_subtree,
                 ),
             )
-            apply_flag_list: list[list] = [
+            apply_flag_list: list[list[str]] = [
                 # Attempt to apply the formatted patch
                 # without any additional flags
                 [],
-                ["--3way", "--theirs"],
+                ["--3way"],
             ]
             stored_exception = None
             for args in apply_flag_list:
@@ -847,6 +848,7 @@ class GitRepo:
                         raise EmptyCommitError() from e
                     stored_exception = e
             if stored_exception and not allow_conflict:
+                self.reset_hard()
                 raise MergeConflictError() from stored_exception
         self.add([downstream_subtree], stage=True, force=True)
         try:

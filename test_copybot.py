@@ -2230,3 +2230,98 @@ def test_run_git_suppresses_processing_changes_stderr(
     assert "Processing changes" not in logged_text
     assert "Transient error string identified in STDERR:" not in logged_text
     assert "! [remote rejected] HEAD -> refs/for/main" in logged_text
+
+
+def test_cherry_pick_conflict_does_not_overwrite_downstream(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Verifies conflicting cherry-picks raise instead of taking theirs."""
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    repo = gerrit.GitRepo(repo_dir)
+    kconfig = repo_dir / "Kconfig"
+
+    kconfig.write_text('endchoice\n\nchoice\n\tprompt "Section"\n')
+    repo.add(["Kconfig"])
+    base_sha = repo.commit("base")
+
+    repo.checkout("r156", "-b")
+    kconfig.write_text(
+        "endchoice\n\n"
+        "choice PICOLIBC_IO_LEVEL\n\tdefault PICOLIBC_IO_INTEGER\nendchoice\n"
+        'choice\n\tprompt "Section"\n'
+    )
+    repo.add(["Kconfig"])
+    r156_sha = repo.commit("r156 pick")
+
+    repo.checkout(base_sha)
+    repo.checkout("r158", "-b")
+    r158_content = (
+        "endchoice\n\n"
+        "choice STD_C\n\tdefault STD_C23\nendchoice\n\n"
+        'choice\n\tprompt "Section"\n'
+    )
+    kconfig.write_text(r158_content)
+    repo.add(["Kconfig"])
+    repo.commit("r158 std_c23")
+
+    with pytest.raises(gerrit.MergeConflictError):
+        repo.cherry_pick(r156_sha)
+    assert kconfig.read_text() == r158_content
+
+    repo.cherry_pick(r156_sha, allow_conflict=True)
+    merged = kconfig.read_text()
+    assert "<<<<<<<" in merged
+    assert "choice STD_C" in merged
+    assert "choice PICOLIBC_IO_LEVEL" in merged
+
+
+def test_cherry_pick_subtree_conflict_does_not_overwrite_downstream(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Verifies subtree 3-way conflicts reset cleanly or keep markers."""
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    patch_dir = tmp_path / "patches"
+    patch_dir.mkdir()
+    repo = gerrit.GitRepo(repo_dir)
+    sub_file = repo_dir / "sub" / "Kconfig"
+    sub_file.parent.mkdir()
+
+    sub_file.write_text("line1\nbase\n")
+    repo.add(["sub/Kconfig"])
+    base_sha = repo.commit("base")
+
+    repo.checkout("up", "-b")
+    sub_file.write_text("line1\nupstream_change\n")
+    (repo_dir / "sub" / "added.txt").write_text("added\n")
+    repo.add(["sub"], stage=True)
+    up_sha = repo.commit("upstream")
+
+    repo.checkout(base_sha)
+    repo.checkout("down", "-b")
+    sub_file.write_text("line1\ndownstream_change\n")
+    repo.add(["sub/Kconfig"])
+    repo.commit("downstream")
+
+    with pytest.raises(gerrit.MergeConflictError):
+        repo.cherry_pick(
+            up_sha,
+            patch_dir=patch_dir,
+            upstream_subtree="sub",
+            downstream_subtree="sub",
+        )
+    assert sub_file.read_text() == "line1\ndownstream_change\n"
+    assert not (repo_dir / "sub" / "added.txt").exists()
+
+    repo.cherry_pick(
+        up_sha,
+        patch_dir=patch_dir,
+        upstream_subtree="sub",
+        downstream_subtree="sub",
+        allow_conflict=True,
+    )
+    merged = sub_file.read_text()
+    assert "<<<<<<<" in merged
+    assert "downstream_change" in merged
+    assert "upstream_change" in merged

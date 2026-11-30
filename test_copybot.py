@@ -10,6 +10,7 @@ import logging
 import os
 import pathlib
 import shutil
+import subprocess
 import tempfile
 from typing import Dict, Final, List, Tuple, Union
 from unittest import mock
@@ -2325,3 +2326,35 @@ def test_cherry_pick_subtree_conflict_does_not_overwrite_downstream(
     assert "<<<<<<<" in merged
     assert "downstream_change" in merged
     assert "upstream_change" in merged
+
+
+def test_git_repo_init_uses_main_branch(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verifies GitRepo initializes branch main despite init.defaultBranch."""
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "init.defaultBranch")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "other-default")
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    repo = gerrit.GitRepo(repo_dir)
+    _, sha = create_commit(repo_dir, repo, "initial")
+    assert repo.ls_remote_branches(str(repo_dir)) == {"main": sha}
+
+
+def test_pytest_wrapper_propagates_nonzero_exit_code(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Verifies pytest_wrapper exits non-zero when a pytest test fails."""
+    failing_test = tmp_path / "test_failing.py"
+    failing_test.write_text("def test_fail():\n    assert False\n")
+    wrapper = pathlib.Path(__file__).resolve().parent / "pytest_wrapper"
+    result = subprocess.run(
+        [str(wrapper), "-q", str(failing_test)],
+        cwd=tmp_path,
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+    )
+    assert result.returncode == pytest.ExitCode.TESTS_FAILED

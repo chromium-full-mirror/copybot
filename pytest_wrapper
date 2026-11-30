@@ -74,7 +74,9 @@
 We can't name this "pytest" because it confuses pylint.
 """
 
+import sys
+
 import pytest
 
 
-pytest.main()
+sys.exit(pytest.main())

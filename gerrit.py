@@ -300,7 +300,7 @@ class GitRepo:
         self.git_dir = pathlib.Path(git_dir)
         self.first_parent = first_parent
         if not (self.git_dir / ".git").exists():
-            self._run_git("init")
+            self._run_git("init", "-b", "main")
 
     def _run_git(
         self, *args: Any, **kwargs: Any

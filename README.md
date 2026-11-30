@@ -473,7 +473,7 @@ Python source code must be formatted and verified using standard ChromeOS tools:
 
 `./run_tests.sh` executes the full verification suite:
 1. `pytest` unit & integration tests (`./pytest_wrapper -v`)
-2. Static type checking (`mypy .`)
+2. Static type checking (`pyrefly check`)
 3. Code linting (`cros lint . --exclude OWNERS`)
 4. Formatting checks (`cros format --check .` and `black --check .`)
 

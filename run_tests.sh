@@ -15,8 +15,8 @@ cd "$(dirname "$(realpath -e "${BASH_SOURCE[0]}")")"
 # Run pytest.
 ./pytest_wrapper -v
 
-# Run mypy.
-../../chromite/scripts/mypy .
+# Run pyrefly.
+../../chromite/scripts/pyrefly check
 
 # Check for formatting issues (also reports during pre-upload).
 cros lint . --exclude OWNERS

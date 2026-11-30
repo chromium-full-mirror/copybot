@@ -1,3 +1,25 @@
 [tool.black]
 line-length = 80
 exclude = "proto"
+
+# https://pyrefly.org/en/docs/configuration/
+[tool.pyrefly]
+preset = "legacy"
+project-includes = [
+    # go/keep-sorted start
+    "**/*.py*",
+    # go/keep-sorted end
+]
+project-excludes = [
+    # go/keep-sorted start
+    "**/*.sh",
+    "**/*_pb2.py",
+    "**/*_pb2.pyi",
+    # go/keep-sorted end
+]
+ignore-missing-imports = [
+    # go/keep-sorted start
+    "google.*",
+    "requests.*",
+    # go/keep-sorted end
+]
